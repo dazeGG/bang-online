@@ -11,7 +11,7 @@ import { CardDetails, Modal } from './CardDetails.js';
 import { ActionChoices, DecisionPanel } from './DecisionPanel.js';
 import { GameResult } from './GameResult.js';
 import { commitPreparation, type PreparedResponse } from './command-state.js';
-import { characters, resolutionParts, roles } from './copy.js';
+import { cardLabel, characters, resolutionParts, roles } from './copy.js';
 import { CardButton, HandFan } from './Hand.js';
 import { EquipmentChips, LifeTokens, PlayerBoard, Ribbon } from './PlayerBoard.js';
 import { seatPlacements, tableLayout, type TableLayout } from './table-layout.js';
@@ -29,6 +29,7 @@ import {
   weaponRange,
 } from './table-model.js';
 import { useElementSize } from './use-element-size.js';
+import { useTableFeedback } from './use-table-feedback.js';
 import './game.css';
 
 type TableDialog =
@@ -67,6 +68,7 @@ function ActiveTable({
   onRetry,
 }: Parameters<typeof GameTable>[0]) {
   const [rootRef, size] = useElementSize<HTMLElement>(DEFAULT_SIZE);
+  const { soundOn, toggleSound } = useTableFeedback(game, rootRef);
   const [dialog, setDialog] = useState<TableDialog | null>(null);
   const [drawer, setDrawer] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -223,6 +225,14 @@ function ActiveTable({
             <div id="table-menu" className="table-menu" hidden={!menu}>
               <button
                 type="button"
+                aria-label="Звуки игры"
+                aria-pressed={soundOn}
+                onClick={toggleSound}
+              >
+                Звуки игры · {soundOn ? 'вкл.' : 'выкл.'}
+              </button>
+              <button
+                type="button"
                 onClick={() => {
                   setMenu(false);
                   onSync();
@@ -252,6 +262,11 @@ function ActiveTable({
       </header>
 
       <div className="table-banners" style={{ top: layout.topH + 8, right: layout.sideW + 12 }}>
+        {game.ownLastPanic?.revision === game.revision && (
+          <p className="banner" role="status">
+            Вы забрали «{cardLabel(game.ownLastPanic.card)}».
+          </p>
+        )}
         {notice && (
           <p className="banner banner--error" role="alert">
             {notice}
@@ -603,6 +618,7 @@ function OwnPlaque({
   return (
     <section
       className={`plaque${ribbon ? ` plaque--${ribbon.tone}` : ''}`}
+      data-seat={me.seatId}
       style={{ width: layout.plaqueW }}
       aria-label={`Вы: ${me.name}`}
     >
@@ -703,7 +719,7 @@ function SingleCardChoice({
 }
 
 const targetNotes: Partial<Record<CardInstance['kind'], string>> = {
-  panic: 'Только игрок на расстоянии 1.',
+  panic: 'Только другой игрок на расстоянии 1.',
   jail: 'Любой игрок, кроме шерифа.',
   duel: 'Любой игрок.',
   cat_balou: 'Любой игрок.',
@@ -782,7 +798,7 @@ export function CardActionDetails({
                     {badge}
                     <span className="target-text">
                       <b>{player.name}</b>
-                      <span>{unavailableNote(card, player, shooting)}</span>
+                      <span>{unavailableNote(card, player, shooting, distance)}</span>
                     </span>
                   </button>
                 </li>,
@@ -813,9 +829,15 @@ export function CardActionDetails({
   );
 }
 
-function unavailableNote(card: CardInstance, player: PublicPlayerView, shooting: boolean) {
+function unavailableNote(
+  card: CardInstance,
+  player: PublicPlayerView,
+  shooting: boolean,
+  distance: number | null,
+) {
   if (shooting) return 'вне досягаемости';
-  if (card.kind === 'panic') return 'дальше 1';
+  if (card.kind === 'panic')
+    return distance !== null && distance <= 1 ? 'нечего забрать' : 'дальше 1';
   if (card.kind === 'jail')
     return player.role === 'sheriff'
       ? 'шериф'

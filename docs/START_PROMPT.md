@@ -9,7 +9,7 @@ Keep React/Vite, strict TypeScript, Node 24/Fastify/Socket.IO, PostgreSQL and th
 Preserve these decisions:
 
 - Wait without timers or penalties for the current required actor; unrelated missing seats do not pause earlier decisions. Multiple tabs represent one seat. The fixed host may explicitly abort, even after elimination, without a winner.
-- Mass-attack choices may be prepared locally in parallel. Authoritative checks/consequences proceed clockwise; changed defense guards require a new choice. Victory follows the whole mass effect.
+- Mass-attack choices may be prepared locally in parallel. Authoritative checks/consequences proceed clockwise; changed defense guards require a new choice. Sheriff elimination ends the match immediately. Otherwise victory follows the entire mass effect.
 - Sid's eligible two-hand-card heal may interrupt another player's pending decision without changing its ID/owner/continuation.
 - Server-authoritative hidden state never reaches unauthorized seats. Concrete deck/outcomes, pending choices, policy and versions survive reconnect/restart. Unknown state fails closed, never redeals.
 - Room lock precedes match lock. Authenticate before scoped receipt lookup; identical accepted retries return the original result before stale checks and consume no entropy. Snapshot/lifecycle/receipt commit before acknowledgement.

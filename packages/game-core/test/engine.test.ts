@@ -8,6 +8,7 @@ import {
   decodeMatch,
   overdueIntent,
   projectMatch,
+  recoverSheriffVictory,
 } from '../src/index.js';
 import type { CardKind, CharacterId, GameIntent, MatchState } from '../src/index.js';
 import {
@@ -42,7 +43,10 @@ describe('setup, boundaries and saved state', () => {
     expect(state).toEqual(createMatch(input, seeded(77)));
     expect(state).not.toEqual(createMatch(input, seeded(78)));
     expect(state.players.filter((actor) => actor.role === 'sheriff')).toHaveLength(1);
-    for (const actor of state.players) expect(actor.hand).toHaveLength(actor.maxHp);
+    for (const actor of state.players)
+      expect(actor.hand).toHaveLength(
+        actor.maxHp + (actor.role === 'sheriff' && state.turn.phase === 'play' ? 2 : 0),
+      );
     expect(state.turn.seatId).toBe(state.players.find((actor) => actor.role === 'sheriff')!.seatId);
     expect(decodeMatch(JSON.parse(JSON.stringify(state)))).toEqual(state);
   });
@@ -260,7 +264,7 @@ describe('turns, all equipment and targeting', () => {
     ).toBe(false);
   });
   it.each(['panic', 'cat_balou'] as CardKind[])(
-    '%s selects public equipment or opaque random hand, including self (R p7; T15)',
+    '%s selects public equipment or opaque random hand, preserving private card identity',
     (kind) => {
       let state = fresh();
       character(state, 1, 'black_jack');
@@ -272,9 +276,23 @@ describe('turns, all equipment and targeting', () => {
         beer!.id,
       );
       give(state, 0, kind);
-      const [barrel] = equip(state, 0, 'barrel');
-      state = playCard(state, 0, kind, 0, 'equipment', barrel!.id);
-      expect(state.players[0]!.equipment).toHaveLength(0);
+      const targetIndex = kind === 'panic' ? 1 : 0;
+      if (kind === 'panic') {
+        const recovered = decodeMatch(JSON.parse(JSON.stringify(state)));
+        expect(projectMatch(recovered, 'p0').ownLastPanic).toEqual({
+          revision: state.revision,
+          card: { kind: beer!.kind, suit: beer!.suit, rank: beer!.rank },
+        });
+        expect(projectMatch(recovered, 'p2').ownLastPanic).toBeUndefined();
+        expect(
+          projectMatch(recovered, 'p2').publicResolutions.some(
+            (entry) => entry.card?.kind === 'beer',
+          ),
+        ).toBe(false);
+      }
+      const [barrel] = equip(state, targetIndex, 'barrel');
+      state = playCard(state, 0, kind, targetIndex, 'equipment', barrel!.id);
+      expect(state.players[targetIndex]!.equipment).toHaveLength(0);
       expect(
         kind === 'panic'
           ? state.players[0]!.hand.some((card) => card.id === barrel!.id)
@@ -434,6 +452,33 @@ describe('all draw abilities, check choices and serializable continuations', () 
     expect(state.deck).toHaveLength(0);
     expect(decodeMatch(state)).toEqual(state);
   });
+  it('automatically draws unless Jesse or Pedro has a real source choice', () => {
+    for (const id of ['jesse_jones', 'pedro_ramirez'] as const) {
+      let state = fresh();
+      character(state, 1, id);
+      const automatic = step(state, 0, { type: 'end_turn' });
+      expect(automatic.turn.phase).toBe('play');
+      expect(automatic.players[1]!.hand).toHaveLength(2);
+      if (id === 'jesse_jones') give(state, 0, 'bang');
+      else state.discard.push(state.deck.pop()!);
+      state = step(state, 0, { type: 'end_turn' });
+      expect(state.pending?.kind).toBe('draw_choice');
+      expect(state.players[1]!.hand).toHaveLength(0);
+    }
+  });
+  it('opens Kit inspection automatically and resumes an older saved deck-only choice', () => {
+    let state = fresh();
+    character(state, 1, 'kit_carlson');
+    state = step(state, 0, { type: 'end_turn' });
+    expect(state.pending?.kind).toBe('kit_carlson');
+    const legacy = fresh();
+    character(legacy, 0, 'pedro_ramirez');
+    turn(legacy, 0, 'draw');
+    legacy.pending!.kind = 'draw_choice';
+    expect(
+      step(decodeMatch(legacy), 0, { type: 'draw', source: 'deck' }).players[0]!.hand,
+    ).toHaveLength(2);
+  });
   it('Black Jack reveals only second phase-one card and privately draws red bonus (R p10)', () => {
     let state = fresh();
     character(state, 0, 'black_jack');
@@ -525,9 +570,15 @@ describe('all draw abilities, check choices and serializable continuations', () 
     let state = fresh();
     equip(state, 1, 'jail', 'dynamite');
     top(state, 'beer', 'beer');
+    const beforeChecks = [...state.deck];
     state = step(state, 0, { type: 'end_turn' });
+    expect(state.pending?.kind).toBe('dynamite_check');
+    expect(state.deck).toEqual(beforeChecks);
+    expect(projectMatch(state, 'p0').actions).toEqual([]);
+    state = decodeMatch(JSON.parse(JSON.stringify(state)));
+    state = step(state, 1, { type: 'check_dynamite', decisionId: state.pending!.id });
     expect(state.turn.seatId).toBe('p1');
-    expect(state.turn.phase).toBe('draw');
+    expect(state.turn.phase).toBe('play');
     expect(state.players[1]!.equipment).toHaveLength(0);
     expect(state.players[2]!.equipment[0]!.kind).toBe('dynamite');
   });
@@ -537,8 +588,9 @@ describe('all draw abilities, check choices and serializable continuations', () 
     equip(state, 1, 'dynamite');
     explodingCheck(state);
     state = step(state, 0, { type: 'end_turn' });
+    state = step(state, 1, { type: 'check_dynamite', decisionId: state.pending!.id });
     expect(state.players[1]!.hp).toBe(1);
-    expect(state.players[1]!.hand).toHaveLength(3);
+    expect(state.players[1]!.hand).toHaveLength(5);
     state = fresh();
     character(state, 1, 'bart_cassidy');
     character(state, 2, 'vulture_sam');
@@ -547,9 +599,10 @@ describe('all draw abilities, check choices and serializable continuations', () 
     const [inherit] = give(state, 1, 'bang');
     explodingCheck(state);
     state = step(state, 0, { type: 'end_turn' });
+    state = step(state, 1, { type: 'check_dynamite', decisionId: state.pending!.id });
     expect(state.pending!.kind).toBe('rescue');
     state = decline(state);
-    expect(state.players[2]!.hand).toEqual([inherit]);
+    expect(state.players[2]!.hand[0]).toEqual(inherit);
     expect(state.discard.some((card) => card.kind === 'dynamite')).toBe(true);
   });
   it('General Store is clockwise actor-first and Suzy gets selected card before empty check (R p7, T15)', () => {
@@ -612,11 +665,9 @@ describe('character reactions, Sid interrupts and fatal ordering', () => {
     });
     expect(state.players[0]!.hand).toHaveLength(0);
     state = decline(state);
-    expect(state.pending!.kind).toBe('rescue');
+    expect(state.status).toBe('finished');
+    expect(state.pending).toBeNull();
     expect(state.players[0]!.hand).toHaveLength(0);
-    expect(
-      projectMatch(state, 'p0').actions.filter((action) => action.intent.type === 'respond'),
-    ).toHaveLength(1);
   });
   it('Suzy draws, surviving Gringo steals, and Suzy draws again (T15)', () => {
     let state = fresh();
@@ -682,13 +733,14 @@ describe('character reactions, Sid interrupts and fatal ordering', () => {
     give(state, 1, 'bang', 'bang', 'missed', 'missed', 'beer', 'beer');
     explodingCheck(state);
     state = step(state, 0, { type: 'end_turn' });
+    state = step(state, 1, { type: 'check_dynamite', decisionId: state.pending!.id });
     expect(state.players[1]!.hp).toBe(-2);
     for (let index = 0; index < 3; index++) {
       const ids = state.players[1]!.hand.slice(0, 2).map((card) => card.id) as [string, string];
       state = step(state, 1, { type: 'sid_heal', cardIds: ids });
     }
     expect(state.players[1]!.hp).toBe(1);
-    expect(state.turn.phase).toBe('draw');
+    expect(state.turn.phase).toBe('play');
   });
   it('Sid recomputes his own excess-discard requirement after payment/heal', () => {
     let state = fresh();
@@ -887,26 +939,62 @@ describe('mass-response convention and terminal integrity', () => {
     expect(projectMatch(state, 'p1').preparation).toBeNull();
     expect(projectMatch(state, 'p2').preparation).not.toBeNull();
   });
-  it('Sheriff death does not skip later mass targets; surviving Renegade wins (T15)', () => {
+  it.each(['gatling', 'indians'] as const)(
+    'Sheriff death ends %s before later targets respond',
+    (kind) => {
+      let state = fresh();
+      turn(state, 3);
+      state.players[0]!.hp = 1;
+      give(state, 0, 'bang', 'beer');
+      give(state, 3, kind);
+      state = decline(playCard(state, 3, kind));
+      expect(state.pending!.kind).toBe('rescue');
+      expect(projectMatch(state, 'p0').players[1]!.role).toBeNull();
+      state = decline(state);
+      expect(state.outcome).toMatchObject({ winner: 'outlaws' });
+      expect(state.massEffect).toBeNull();
+      expect(state.pending).toBeNull();
+      expect(state.tasks).toEqual([]);
+      const recovered = decodeMatch(JSON.parse(JSON.stringify(state)));
+      for (const actor of recovered.players)
+        expect(projectMatch(recovered, actor.seatId).players.map((entry) => entry.role)).toEqual(
+          recovered.players.map((entry) => entry.role),
+        );
+    },
+  );
+  it('continues a mass attack after the last enemy dies if the sheriff is still alive', () => {
+    let state = fresh(5);
+    turn(state, 1);
+    for (const index of [2, 3]) {
+      state.players[index]!.alive = false;
+      state.players[index]!.hp = 0;
+    }
+    state.players[0]!.hp = 1;
+    state.players[4]!.hp = 1;
+    give(state, 1, 'gatling');
+    state = decline(decline(playCard(state, 1, 'gatling')));
+    expect(state.pending).toMatchObject({ kind: 'mass_response', ownerSeatId: 'p0' });
+    state = decline(state);
+    expect(state.outcome?.winner).toBe('outlaws');
+  });
+
+  it('closes legacy mass responses and unresolved later damage after sheriff elimination', () => {
     let state = fresh();
     turn(state, 3);
-    state.players[0]!.hp = 1;
-    state.players[1]!.hp = 1;
-    state.players[2]!.hp = 1;
     give(state, 3, 'gatling');
-    state = playCard(state, 3, 'gatling');
-    for (let index = 0; index < 3; index++) {
-      expect(state.status).toBe('active');
-      state = decline(state);
-      expect(state.pending!.kind).toBe('rescue');
-      state = decline(state);
-    }
-    expect(state.status).toBe('finished');
-    expect(state.outcome).toEqual({
-      status: 'finished',
-      winner: 'renegade',
-      winnerSeatIds: ['p3'],
-    });
+    state.players[1]!.hp = 1;
+    state = decline(playCard(state, 3, 'gatling'));
+    state.players[0]!.hp = 0;
+    state.players[0]!.alive = false;
+    const saved = decodeMatch(state);
+    expect(recoverSheriffVictory(saved)?.outcome?.winner).toBe('outlaws');
+    const rescue = decline(saved);
+    expect(rescue.pending?.kind).toBe('rescue');
+    const finished = recoverSheriffVictory(rescue)!;
+    expect(finished.outcome?.winner).toBe('outlaws');
+    expect(finished.players[1]!.hp).toBe(1);
+    expect(finished.pending).toBeNull();
+    expect(recoverSheriffVictory(finished)).toBeNull();
   });
   it('ordinary Sheriff death awards Outlaws; removal of all enemies awards sheriff/deputies', () => {
     let state = fresh();
@@ -914,7 +1002,6 @@ describe('mass-response convention and terminal integrity', () => {
     state.players[0]!.hp = 1;
     give(state, 1, 'bang');
     state = decline(playCard(state, 1, 'bang', 0));
-    state = decline(state);
     expect(state.outcome!.winner).toBe('outlaws');
     state = fresh(5);
     state.players[2]!.alive = false;
@@ -1280,13 +1367,26 @@ describe('focused rule regressions and denied choices', () => {
     expect(applyIntent(state, 'p1', { type: 'draw', source: 'deck' }, random).ok).toBe(false);
     expect(JSON.stringify(state)).toBe(original);
   });
-  it('Suzy can self-target her newly replenished hand with last-card Panic', () => {
-    let state = fresh();
+  it('rejects self-targeted Panic even with Suzy or equipped cards', () => {
+    const state = fresh();
     character(state, 0, 'suzy_lafayette');
-    give(state, 0, 'panic');
-    const [drawn] = top(state, 'beer');
-    state = playCard(state, 0, 'panic', 0, 'hand');
-    expect(state.players[0]!.hand).toEqual([drawn]);
+    const [panic] = give(state, 0, 'panic');
+    const [barrel] = equip(state, 0, 'barrel');
+    for (const zone of ['hand', 'equipment'] as const) {
+      const intent = {
+        type: 'play' as const,
+        cardId: panic!.id,
+        targetSeatId: 'p0',
+        zone,
+        ...(zone === 'equipment' && { targetCardId: barrel!.id }),
+      };
+      expect(applyIntent(state, 'p0', intent, zeroRandom).ok).toBe(false);
+    }
+    expect(
+      projectMatch(state, 'p0').actions.some(
+        ({ intent }) => intent.type === 'play' && intent.targetSeatId === 'p0',
+      ),
+    ).toBe(false);
   });
   it('terminal and active structural consistency are validated before any transition', () => {
     const state = fresh();

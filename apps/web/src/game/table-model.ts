@@ -174,6 +174,7 @@ const ownTitles: Record<NonNullable<GameView['pending']>['kind'], string> = {
   general_store: 'Выберите карту из магазина',
   kit_carlson: 'Оставьте две карты',
   lucky_duke: 'Выберите результат проверки',
+  dynamite_check: 'Проверьте «Динамит»',
   draw_choice: 'Выберите источник добора',
   target_card: 'Выберите карту',
   rescue: 'Спаситесь или подтвердите выбывание',
@@ -205,6 +206,7 @@ export function tablePrompt(game: GameView): TablePrompt {
         game.turn.phase === 'draw'
           ? 'Возьмите карты, чтобы начать ход.'
           : 'Выберите карту в руке или завершите ход.',
+      dynamite_check: 'Откройте проверочную карту в начале хода.',
       draw_choice: 'Первую карту можно взять по способности персонажа.',
       defend: `${source} стреляет в вас. Нужно эффектов ${responseNeed(game)}: ${required}.`,
       duel:
@@ -238,6 +240,7 @@ export function tablePrompt(game: GameView): TablePrompt {
       sub: `Розыгрыш карт. ${unlimited}`,
     };
   const subs: Partial<Record<typeof pending.kind, string>> = {
+    dynamite_check: `${owner} проверяет «Динамит».`,
     defend: `${owner} отвечает на выстрел.`,
     duel: 'Дуэль продолжается.',
     mass_response: 'Массовая атака: ответы по часовой стрелке.',

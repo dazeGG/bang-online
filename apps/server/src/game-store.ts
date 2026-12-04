@@ -35,6 +35,7 @@ export interface GameEngine<State extends EngineSnapshot> {
   ): TransitionResult<State>;
   projectMatch(state: State, viewerSeatId: string): CoreGameView;
   decodeMatch(raw: unknown): State;
+  recoverSheriffVictory?(state: State): State | null;
   abortMatch(state: State, hostActorSeatId: string): TransitionResult<State>;
   /** Decision kinds the engine can settle for an absent owner, read from `state.pending.kind`. */
   readonly OVERDUE_DECISION_KINDS: readonly string[];
@@ -209,6 +210,21 @@ export function createPostgresGameStore<State extends EngineSnapshot>(
     return receipt;
   }
 
+  async function restore(client: PoolClient, match: MatchRow, room: RoomRow): Promise<State> {
+    const state = decode(match, room);
+    const recovered = engine.recoverSheriffVictory?.(state);
+    if (!recovered) return state;
+    await save(
+      client,
+      room.id,
+      room.host_seat_id!,
+      recovered,
+      `${SERVER_COMMAND_PREFIX}victory-${state.revision}`,
+      fingerprint('command', { sheriffVictory: state.revision }),
+    );
+    return recovered;
+  }
+
   async function mutate(
     operation: 'command' | 'abort',
     session: SeatSession,
@@ -228,9 +244,9 @@ export function createPostgresGameStore<State extends EngineSnapshot>(
       if (match === undefined || match.id !== request.matchId) return failure('match_not_found');
       if (operation === 'abort' && room.host_seat_id !== session.seatId)
         return failure('forbidden');
+      const state = await restore(client, match, room);
       if (match.revision !== request.expectedRevision)
-        return { ok: false, error: 'stale_revision', revision: match.revision, matchId: match.id };
-      const state = decode(match, room);
+        return { ok: false, error: 'stale_revision', revision: state.revision, matchId: match.id };
       if (state.status !== 'active') return failure('match_ended');
       const result =
         commandRequest !== undefined
@@ -329,7 +345,8 @@ export function createPostgresGameStore<State extends EngineSnapshot>(
           ).rows[0];
           // A command may have landed between the scan and the lock.
           if (match === undefined || match.status !== 'active' || !match.overdue) return false;
-          const state = decode(match, room);
+          const state = await restore(client, match, room);
+          if (state.status === 'finished') return true;
           const overdue = engine.overdueIntent(state);
           if (overdue === null) return false;
           const result = engine.applyIntent(state, overdue.actorSeatId, overdue.intent, random);
@@ -357,7 +374,7 @@ export function createPostgresGameStore<State extends EngineSnapshot>(
         const match = await lockMatch(client, room.id);
         if (match === undefined || (matchId !== undefined && matchId !== match.id))
           return { ok: false, error: 'match_not_found' };
-        const state = decode(match, room);
+        const state = await restore(client, match, room);
         const game = engine.projectMatch(state, session.seatId);
         if (
           game.matchId !== state.matchId ||

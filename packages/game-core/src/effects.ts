@@ -1,6 +1,13 @@
-import type { RandomSource } from './api.js';
+import { legalActions } from './legal-actions.js';
+import type { GameIntent, RandomSource } from './api.js';
 import type { CardInstance } from './catalog.js';
-import type { CheckPurpose, DamageTask, DefenseDecision, MatchState } from './model.js';
+import type {
+  CheckPurpose,
+  DamageTask,
+  DefenseDecision,
+  MatchState,
+  PlayerState,
+} from './model.js';
 import {
   clockwise,
   discard,
@@ -163,6 +170,7 @@ function eliminate(state: MatchState, damage: DamageTask, random: RandomSource):
   actor.alive = false;
   actor.hp = 0;
   log(state, { kind: 'eliminated', actorSeatId: actor.seatId });
+  if (actor.role === 'sheriff' && checkVictory(state)) return;
   state.tasks.push({
     type: 'kill_consequences',
     seatId: actor.seatId,
@@ -188,6 +196,17 @@ function eliminate(state: MatchState, damage: DamageTask, random: RandomSource):
   suzy(state, random);
 }
 
+function resolveForcedSheriffDeath(state: MatchState, random: RandomSource): void {
+  if (state.pending?.kind !== 'rescue') return;
+  const actor = player(state, state.pending.ownerSeatId);
+  if (actor.role !== 'sheriff') return;
+  const canRescue = legalActions(state, actor.seatId).some(
+    ({ intent }) =>
+      intent.type === 'sid_heal' || (intent.type === 'respond' && intent.method === 'card'),
+  );
+  if (!canRescue) declineRescue(state, state.pending.damage, random);
+}
+
 export function declineRescue(state: MatchState, damage: DamageTask, random: RandomSource): void {
   state.pending = null;
   eliminate(state, damage, random);
@@ -200,8 +219,43 @@ export function afterHealing(state: MatchState): void {
   }
 }
 
+export function drawPhase(
+  state: MatchState,
+  actor: PlayerState,
+  intent: Extract<GameIntent, { type: 'draw' }>,
+  random: RandomSource,
+): void {
+  state.pending = null;
+  state.tasks.push({ type: 'resume_play' });
+  if (actor.characterId === 'kit_carlson') {
+    const cards = [drawCard(state, random), drawCard(state, random), drawCard(state, random)];
+    state.pending = newDecision(state, {
+      kind: 'kit_carlson',
+      ownerSeatId: actor.seatId,
+      cards,
+      check: null,
+    });
+    return;
+  }
+  if (intent.source === 'discard') actor.hand.push(state.discard.pop()!);
+  else if (intent.source === 'opponent') {
+    const target = player(state, intent.targetSeatId);
+    actor.hand.push(target.hand.splice(randomInt(random, target.hand.length), 1)[0]!);
+    suzy(state, random);
+  } else drawTo(state, actor, 1, random);
+  const second = drawCard(state, random);
+  actor.hand.push(second);
+  if (actor.characterId === 'black_jack') {
+    log(state, { kind: 'black_jack_reveal', actorSeatId: actor.seatId, card: face(second) });
+    if (second.suit === 'hearts' || second.suit === 'diamonds') drawTo(state, actor, 1, random);
+  }
+  suzy(state, random);
+}
+
 /** Resolve forced frames only. Every actual player choice stops at durable pending. */
 export function advance(state: MatchState, random: RandomSource): void {
+  // A sheriff with no legal rescue must not hold up the result screen.
+  resolveForcedSheriffDeath(state, random);
   let steps = 0;
   while (state.status === 'active' && state.pending === null && state.tasks.length > 0) {
     if (++steps > 500) throw new Error('Invalid effect loop');
@@ -220,7 +274,7 @@ export function advance(state: MatchState, random: RandomSource): void {
           { type: 'jail_check', seatId: actor.seatId },
         );
         if (hasEquipment(actor, 'dynamite'))
-          startCheck(state, actor.seatId, { type: 'dynamite', ownerSeatId: actor.seatId }, random);
+          state.pending = newDecision(state, { kind: 'dynamite_check', ownerSeatId: actor.seatId });
         break;
       }
       case 'jail_check': {
@@ -235,12 +289,13 @@ export function advance(state: MatchState, random: RandomSource): void {
       case 'draw_phase': {
         state.turn.phase = 'draw';
         const actor = player(state, task.seatId);
-        state.pending = newDecision(state, {
-          kind: ['jesse_jones', 'pedro_ramirez'].includes(actor.characterId)
-            ? 'draw_choice'
-            : 'turn',
-          ownerSeatId: actor.seatId,
-        });
+        const canChooseSource =
+          (actor.characterId === 'pedro_ramirez' && state.discard.length > 0) ||
+          (actor.characterId === 'jesse_jones' &&
+            living(state).some((other) => other !== actor && other.hand.length > 0));
+        if (canChooseSource)
+          state.pending = newDecision(state, { kind: 'draw_choice', ownerSeatId: actor.seatId });
+        else drawPhase(state, actor, { type: 'draw', source: 'deck' }, random);
         break;
       }
       case 'resume_play': {
@@ -297,13 +352,14 @@ export function advance(state: MatchState, random: RandomSource): void {
           amount: task.amount,
           ...(task.sourceSeatId === null ? {} : { targetSeatId: task.sourceSeatId }),
         });
-        if (actor.hp <= 0)
+        if (actor.hp <= 0) {
           state.pending = newDecision(state, {
             kind: 'rescue',
             ownerSeatId: actor.seatId,
             damage: task,
           });
-        else state.tasks.push({ type: 'after_damage', damage: task });
+          resolveForcedSheriffDeath(state, random);
+        } else state.tasks.push({ type: 'after_damage', damage: task });
         break;
       }
       case 'after_damage': {

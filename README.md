@@ -32,7 +32,7 @@ Copy `.env.example` only for a fresh checkout; preserve an existing `.env` and i
 
 Open the client, create a room, and send the full invitation link (`https://bang.dazinho.ru/r/<CODE>`) to the other players. New codes contain six characters. Existing ten-character codes and `/room/<CODE>` invitations still work. To try several players on one computer, use separate browser profiles or private windows: tabs of one browser profile share the same seat by design.
 
-With 4–7 ready players, the host selects «Начать партию». Choose cards for details and legal targets; response and selection panels appear for the required actor. Mass-attack responses can be prepared in parallel, while checks and consequences resolve clockwise. Changed defenses require a new choice; victory is evaluated after the whole mass effect.
+With 4–7 ready players, the host selects «Начать партию». Choose cards for details and legal targets; response and selection panels appear for the required actor. Mass-attack responses can be prepared in parallel, while checks and consequences resolve clockwise. Changed defenses require a new choice; sheriff elimination ends the match immediately, while other victory checks follow the entire mass effect.
 
 The interface follows the approved saloon design: warm paper, walnut, original sunset artwork, and locally hosted Cyrillic fonts. Connection notices appear only when disconnected; readiness is shown per player. See [the design contract](DESIGN.md) and [visual verification](design-qa.md).
 

@@ -67,6 +67,10 @@ export function parseGameIntent(value: unknown): GameIntent | undefined {
           : { targetCardId: value['targetCardId'] as string }),
       };
     }
+    case 'check_dynamite':
+      if (keys(value, ['type', 'decisionId']) && id(value['decisionId']))
+        return { type: 'check_dynamite', decisionId: value['decisionId'] };
+      break;
     case 'end_turn':
       if (keys(value, ['type'])) return { type: 'end_turn' };
       break;

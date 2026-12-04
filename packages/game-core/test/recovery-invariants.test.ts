@@ -50,7 +50,10 @@ function check(type: 'jail' | 'dynamite'): MatchState {
   const state = fresh();
   character(state, 1, 'lucky_duke');
   equip(state, 1, type);
-  return step(state, 0, { type: 'end_turn' });
+  const started = step(state, 0, { type: 'end_turn' });
+  return type === 'jail'
+    ? started
+    : step(started, 1, { type: 'check_dynamite', decisionId: started.pending!.id });
 }
 
 describe('semantic recovery validation for mass attacks', () => {
@@ -326,7 +329,8 @@ describe('valid pending boundaries retain their exact continuation on restart', 
         state.players[1]!.hp = 1;
         equip(state, 1, 'dynamite');
         explodingCheck(state);
-        return step(state, 0, { type: 'end_turn' });
+        const started = step(state, 0, { type: 'end_turn' });
+        return step(started, 1, { type: 'check_dynamite', decisionId: started.pending!.id });
       },
     ],
     [

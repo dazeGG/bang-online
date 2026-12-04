@@ -29,6 +29,7 @@ export type GameIntent =
       zone?: 'hand' | 'equipment';
       targetCardId?: string;
     }
+  | { type: 'check_dynamite'; decisionId: string }
   | { type: 'end_turn' }
   | { type: 'respond'; decisionId: string; method: 'card'; cardId: string }
   | { type: 'respond'; decisionId: string; method: 'barrel' | 'innate' | 'decline' }
@@ -58,6 +59,7 @@ export type DecisionKind =
   | 'general_store'
   | 'kit_carlson'
   | 'lucky_duke'
+  | 'dynamite_check'
   | 'draw_choice'
   | 'target_card'
   | 'rescue'
@@ -143,6 +145,7 @@ export interface CoreGameView {
   ownSeatId: string;
   ownRole: ClassicRole;
   ownHand: readonly CardInstance[];
+  ownLastPanic?: { revision: number; card: CardFace };
   players: readonly PublicPlayerView[];
   turn: { seatId: string; phase: GamePhase; number: number };
   pending: PublicDecision | null;

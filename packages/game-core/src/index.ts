@@ -5,6 +5,7 @@ export {
   createMatch,
   applyIntent,
   abortMatch,
+  recoverSheriffVictory,
   overdueIntent,
   OVERDUE_DECISION_KINDS,
 } from './engine.js';

@@ -6,6 +6,8 @@ import { getClassicRoleDistribution, isClassicPlayerCount } from './index.js';
 import type { MatchState, PlayerState } from './model.js';
 import {
   advance,
+  checkVictory,
+  drawPhase,
   afterHealing,
   declineRescue,
   finishCheck,
@@ -111,45 +113,10 @@ export function createMatch(input: CreateMatchInput, random: RandomSource): Matc
   const order = clockwise(state, sheriff.seatId, true).map((seatId) => player(state, seatId));
   for (let round = 0; round < 5; round++)
     for (const actor of order) if (round < actor.maxHp) drawTo(state, actor, 1, random);
-  state.pending = newDecision(state, {
-    kind: ['jesse_jones', 'pedro_ramirez'].includes(sheriff.characterId) ? 'draw_choice' : 'turn',
-    ownerSeatId: sheriff.seatId,
-  });
+  state.tasks.push({ type: 'draw_phase', seatId: sheriff.seatId });
+  advance(state, random);
   assertMatch(state);
   return state;
-}
-
-function drawPhase(
-  state: MatchState,
-  actor: PlayerState,
-  intent: Extract<GameIntent, { type: 'draw' }>,
-  random: RandomSource,
-): void {
-  state.pending = null;
-  state.tasks.push({ type: 'resume_play' });
-  if (actor.characterId === 'kit_carlson') {
-    const cards = [drawCard(state, random), drawCard(state, random), drawCard(state, random)];
-    state.pending = newDecision(state, {
-      kind: 'kit_carlson',
-      ownerSeatId: actor.seatId,
-      cards,
-      check: null,
-    });
-    return;
-  }
-  if (intent.source === 'discard') actor.hand.push(state.discard.pop()!);
-  else if (intent.source === 'opponent') {
-    const target = player(state, intent.targetSeatId);
-    actor.hand.push(target.hand.splice(randomInt(random, target.hand.length), 1)[0]!);
-    suzy(state, random);
-  } else drawTo(state, actor, 1, random);
-  const second = drawCard(state, random);
-  actor.hand.push(second);
-  if (actor.characterId === 'black_jack') {
-    log(state, { kind: 'black_jack_reveal', actorSeatId: actor.seatId, card: face(second) });
-    if (second.suit === 'hearts' || second.suit === 'diamonds') drawTo(state, actor, 1, random);
-  }
-  suzy(state, random);
 }
 
 function play(
@@ -219,8 +186,10 @@ function play(
         intent.zone === 'equipment'
           ? removeCard(target.equipment, intent.targetCardId!)
           : target.hand.splice(randomInt(random, target.hand.length), 1)[0]!;
-      if (card.kind === 'panic') actor.hand.push(selected);
-      else discard(state, target, [selected]);
+      if (card.kind === 'panic') {
+        actor.hand.push(selected);
+        actor.lastPanic = { revision: state.revision, card: face(selected) };
+      } else discard(state, target, [selected]);
       suzy(state, random);
       break;
     }
@@ -362,6 +331,10 @@ export function applyIntent(
   const actor = player(next, actorSeatId);
   try {
     switch (intent.type) {
+      case 'check_dynamite':
+        next.pending = null;
+        startCheck(next, actorSeatId, { type: 'dynamite', ownerSeatId: actorSeatId }, random);
+        break;
       case 'draw':
         drawPhase(next, actor, intent, random);
         break;
@@ -446,6 +419,25 @@ export function overdueIntent(
       cardIds: [...owner.hand, ...owner.equipment].map((card) => card.id),
     },
   };
+}
+
+// Prior versions allowed discard ordering and later mass targets after the sheriff died.
+export function recoverSheriffVictory(state: MatchState): MatchState | null {
+  if (
+    state.status !== 'active' ||
+    !state.players.some((actor) => actor.role === 'sheriff' && !actor.alive)
+  )
+    return null;
+  const next = clone(state);
+  if (next.pending && 'cards' in next.pending) next.deck.push(...next.pending.cards);
+  if (next.pending?.kind === 'rescue') {
+    // Cancel unresolved damage to a later mass target who was alive at the sheriff's death.
+    player(next, next.pending.ownerSeatId).hp += next.pending.damage.amount;
+  }
+  next.revision++;
+  checkVictory(next);
+  assertMatch(next);
+  return next;
 }
 
 export function abortMatch(

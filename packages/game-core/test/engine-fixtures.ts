@@ -66,6 +66,7 @@ export function fresh(count = 4): MatchState {
   state.turn = { seatId: 'p0', phase: 'play', number: 1, bangsPlayed: 0 };
   state.tasks = [];
   state.pending = { id: 'test-match:d1', kind: 'turn', ownerSeatId: 'p0' };
+  state.publicResolutions = [];
   state.decisionSerial = 1;
   return decodeMatch(state);
 }

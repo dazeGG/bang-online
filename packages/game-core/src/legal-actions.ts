@@ -97,7 +97,11 @@ function playActions(state: MatchState, actor: PlayerState): GameActionOption[] 
           actions.push(option(`Дуэль → ${target.name}`, { ...base, targetSeatId: target.seatId }));
     } else if (card.kind === 'panic' || card.kind === 'cat_balou') {
       for (const target of living(state)) {
-        if (card.kind === 'panic' && distance(state, actor.seatId, target.seatId) > 1) continue;
+        if (
+          card.kind === 'panic' &&
+          (target.seatId === actor.seatId || distance(state, actor.seatId, target.seatId) > 1)
+        )
+          continue;
         if (
           target.hand.some((entry) => entry.id !== card.id) ||
           (target.seatId === actor.seatId && actor.characterId === 'suzy_lafayette')
@@ -161,7 +165,11 @@ export function legalActions(state: MatchState, seatId: string): GameActionOptio
               );
           }
       } else if (state.turn.phase === 'play') actions.push(...playActions(state, actor));
-    } else if (
+    } else if (pending.kind === 'dynamite_check')
+      actions.push(
+        option('Проверить «Динамит»', { type: 'check_dynamite', decisionId: pending.id }),
+      );
+    else if (
       pending.kind === 'defend' ||
       pending.kind === 'mass_response' ||
       pending.kind === 'duel'

@@ -48,7 +48,7 @@ Success receipts contain `{ok:true,commandId,revision,matchId,status}`. Rejectio
 
 The server locks room then match, revalidates membership, and looks up the scoped accepted receipt before stale/lifecycle checks. Identical fingerprints return the original result without engine execution or entropy; changed payloads return `command_conflict`. New accepted state, room lifecycle and success receipt commit atomically before acknowledgement or publication. Failed transactions expose no speculative state. Synchronization recovers a dropped publication; unknown saved schema/ruleset/catalog or corrupt state fails closed without redealing.
 
-Per-seat game views include own role/hand, public players/equipment/hand counts, turn/pending metadata, own legal choices, mass preparation, public face history, outcome and current presence. They exclude opponents' hidden hands/roles, deck order, private Kit inspection and credentials. Eliminated/terminal participants do not receive a reveal-all view. Public history is limited to the latest 64 revision/ordinal summaries and does not identify current hidden ownership.
+Per-seat game views include own role/hand, public players/equipment/hand counts, turn/pending metadata, own legal choices, mass preparation, public face history, outcome and current presence. They exclude opponents' hidden hands/roles, deck order, private Kit inspection and credentials. Victory reveals every role to all seats. Elimination during play and host abort keep surviving private roles hidden. Public history is limited to the latest 64 revision/ordinal summaries and does not identify current hidden ownership.
 
 Clients reject lower match revisions. Equal-revision presence uses monotonically increasing `deliverySequence` within an attachment. Reattachment resets its baseline while retaining the match revision floor.
 
@@ -58,7 +58,7 @@ Presence is live socket state, not durable connectivity flags: a seat remains co
 
 Sid's optional healing can interrupt another player's pending decision while preserving its ID, owner, remaining requirements and continuation. It does not create a mandatory Sid prompt.
 
-Mass-response drafts are local and may be prepared in parallel. They reserve/consume nothing and perform no checks. Authoritative resolution proceeds clockwise beginning after the initiator. The current responder uses a fresh decision ID/revision; a changed own-defense guard clears the draft and requires a new choice. Victory is evaluated after the whole mass effect. This is an explicit user-selected application convention.
+Mass-response drafts are local and may be prepared in parallel. They reserve/consume nothing and perform no checks. Authoritative resolution proceeds clockwise beginning after the initiator. The current responder uses a fresh decision ID/revision; a changed own-defense guard clears the draft and requires a new choice. Sheriff elimination ends the match immediately. Otherwise victory follows the entire mass effect. This is an explicit user-selected application convention.
 
 The host can confirm an abort while waiting or progressing. Its revision check prevents a stale abort from overwriting victory. Abort is terminal, durable, retryable and has no winner; disconnect never transfers that authority.
 

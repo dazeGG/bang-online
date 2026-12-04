@@ -180,10 +180,10 @@ describe('table prompts and highlights', () => {
 });
 
 describe('terminal result privacy', () => {
-  it('shows only public or outcome-implied roles', () => {
+  it('shows the surviving deputy on victory and preserves hidden roles on abort', () => {
     const players = [
       player(0, { role: 'sheriff' }),
-      player(1, { name: 'Living deputy?' }),
+      player(1, { name: 'Living deputy', role: 'deputy' }),
       player(2, { name: 'Viewer' }),
       player(3, { role: 'outlaw', alive: false }),
     ];
@@ -192,11 +192,22 @@ describe('terminal result privacy', () => {
       pending: null,
       outcome: { status: 'finished', winner: 'outlaws', winnerSeatIds: ['s2', 's3'] },
     });
-    expect(displayedRole(outlawsWon, players[1]!)).toBeNull();
+    expect(displayedRole(outlawsWon, players[1]!)).toBe('deputy');
     expect(displayedRole(outlawsWon, players[2]!)).toBe('outlaw');
     const html = renderToStaticMarkup(createElement(GameResult, { game: outlawsWon }));
     expect(html).toContain('Победа бандитов');
-    expect(html).toContain('Роль скрыта');
+    expect(html).not.toContain('Роль скрыта');
+    const aborted = view(
+      players.map((entry) => (entry.role === 'deputy' ? { ...entry, role: null } : entry)),
+      {
+        status: 'aborted',
+        pending: null,
+        outcome: { status: 'aborted', winner: null, winnerSeatIds: [] },
+      },
+    );
+    expect(renderToStaticMarkup(createElement(GameResult, { game: aborted }))).toContain(
+      'Роль скрыта',
+    );
     expect(html).toContain('5 ходов');
     expect(html).not.toContain('Завершить без победителя');
   });

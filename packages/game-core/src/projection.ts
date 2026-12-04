@@ -68,6 +68,7 @@ export function projectMatch(state: MatchState, viewerSeatId: string): CoreGameV
     ownSeatId: viewerSeatId,
     ownRole: viewer.role,
     ownHand: viewer.hand,
+    ...(viewer.lastPanic && { ownLastPanic: viewer.lastPanic }),
     players: state.players.map((actor) => ({
       seatId: actor.seatId,
       name: actor.name,
@@ -76,7 +77,8 @@ export function projectMatch(state: MatchState, viewerSeatId: string): CoreGameV
       hp: actor.hp,
       maxHp: actor.maxHp,
       alive: actor.alive,
-      role: actor.role === 'sheriff' || !actor.alive ? actor.role : null,
+      role:
+        state.status === 'finished' || actor.role === 'sheriff' || !actor.alive ? actor.role : null,
       handCount: actor.hand.length,
       equipment: actor.equipment,
     })),

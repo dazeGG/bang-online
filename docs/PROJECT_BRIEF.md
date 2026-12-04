@@ -21,14 +21,14 @@ The pinned baseline is the publisher's fourth-edition English rules plus the off
 Additional explicit decisions:
 
 - Sid's eligible two-hand-card healing may interrupt another player's decision. Its ID, owner, remaining requirements and continuation survive the interrupt. The conflicting tournament restriction to Sid's own turn is not adopted.
-- Gatling/Indians allow **local parallel response drafts**. Checks and consequences resolve clockwise from the seat after the initiator; changed defense availability invalidates a draft. A fresh current decision/revision is required for the actual command. Victory follows the entire mass effect. The response-order convention was selected by the users and is not presented as a printed base rule.
+- Gatling/Indians allow **local parallel response drafts**. Checks and consequences resolve clockwise from the seat after the initiator; changed defense availability invalidates a draft. A fresh current decision/revision is required for the actual command. Sheriff elimination ends the match immediately. Otherwise victory follows the entire mass effect. The response-order convention was selected by the users and is not presented as a printed base rule.
 - Selected historical official clarifications cover recycling/order and Suzy/Gringo timing, as labelled in the coverage document. They do not import tournament abandonment timers.
 - Brown cards enter discard before their effects resolve; a Stagecoach can recycle itself. Historical reveals and effect source references are metadata, not extra ownership zones.
 - If both draw and discard sources are unavailable, the reducer returns a recoverable resource error without fabricating cards, failed checks, damage or victory. Synthetic exhaustion fixtures do not establish an official empty-source rule; a reachable legal unresolved case needs an explicit decision.
 
 ## Privacy
 
-Characters, health, equipment, hand counts, living order, the sheriff and roles revealed by elimination are public. Each seat sees only its own hand and unrevealed role. Other hands/roles, deck order, private Kit inspection and credentials are excluded from per-seat projections, errors and logs. Eliminated players do not receive a reveal-all view.
+Characters, health, equipment, hand counts, living order, the sheriff and roles revealed by elimination are public. Each seat sees only its own hand and unrevealed role. Other hands/roles, deck order, private Kit inspection and credentials are excluded from per-seat projections, errors and logs. All roles become public upon victory. Eliminated seats retain ordinary visibility during play and on abort.
 
 A bounded log stores the latest 64 public resolution summaries by revision/ordinal. Disclosed faces have no hidden card instance IDs and do not assert present hand ownership. Public Black Jack/check disclosures survive a dropped event and restart. Private bonus draws remain private.
 
@@ -40,7 +40,7 @@ A required absent actor is awaited indefinitely, without damage, automatic decli
 
 The fixed host, even if eliminated, can explicitly abort an active match without a winner. Abort uses the same command/revision/transaction guarantees and cannot overwrite a committed victory. No disconnect-triggered host takeover or rematch/reset is included.
 
-The snapshot stores schema/ruleset/catalog version, exact deck/zones, turn/phase, counters, serializable continuations, pending decisions, timeout policy and outcome. Reattach/sync reconstructs the authorized view without replaying effects. Unknown/corrupt state fails closed rather than redealing. Protocol 3 distinguishes game revision from room revision and orders same-revision presence by per-attachment delivery sequence.
+The snapshot stores schema/ruleset/catalog version, exact deck/zones, turn/phase, counters, serializable continuations, pending decisions, timeout policy and outcome. Reattach/sync reconstructs the authorized view without replaying effects. An active legacy snapshot with an already eliminated sheriff settles on its next sync or command, using the saved survivors and a new durable revision. Historical finished outcomes are preserved. Unknown/corrupt state fails closed rather than redealing. Protocol 3 distinguishes game revision from room revision and orders same-revision presence by per-attachment delivery sequence.
 
 The browser persists only an actually submitted envelope for retry with the same ID. An uncertain acknowledgement never causes a new-ID automatic replay. Prepared responses are separate local drafts and can be lost on refresh. Multi-tab outbox writes are coordinated with Web Locks; unsupported browsers show a read-only explanation. Existing six/ten-character invitations, `/r/` and legacy `/room/` routes and guest tokens are preserved.
 

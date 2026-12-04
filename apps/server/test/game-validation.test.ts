@@ -21,6 +21,7 @@ describe('strict gameplay wire validation', () => {
       zone: 'equipment',
       targetCardId: 'public',
     },
+    { type: 'check_dynamite', decisionId: 'd1' },
     { type: 'end_turn' },
     { type: 'respond', decisionId: 'd', method: 'card', cardId: 'own' },
     ...['barrel', 'innate', 'decline'].map((method) => ({
@@ -41,6 +42,7 @@ describe('strict gameplay wire validation', () => {
     null,
     [],
     {},
+    { type: 'check_dynamite' },
     { type: 'end_turn', actorSeatId: 'spoof' },
     { type: 'draw', source: 'opponent' },
     { type: 'draw', source: 'deck', targetSeatId: 's' },

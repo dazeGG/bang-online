@@ -1,6 +1,7 @@
 import type { ClassicRole } from './index.js';
 import type { CardInstance, CharacterId } from './catalog.js';
 import type {
+  CoreGameView,
   GamePhase,
   GameStatus,
   MatchOutcome,
@@ -16,6 +17,7 @@ export interface PlayerState extends MatchParticipant {
   maxHp: number;
   alive: boolean;
   hand: CardInstance[];
+  lastPanic?: NonNullable<CoreGameView['ownLastPanic']>;
   equipment: CardInstance[];
 }
 
@@ -34,7 +36,7 @@ export type CheckPurpose =
   | { type: 'jail'; ownerSeatId: string };
 export type PendingDecision =
   | DefenseDecision
-  | (PublicDecision & { kind: 'turn' | 'draw_choice' })
+  | (PublicDecision & { kind: 'turn' | 'draw_choice' | 'dynamite_check' })
   | (PublicDecision & {
       kind: 'kit_carlson' | 'lucky_duke';
       cards: CardInstance[];

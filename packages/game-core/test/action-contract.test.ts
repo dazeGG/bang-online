@@ -12,6 +12,7 @@ export const decisionFixtures = {
   general_store: { type: 'choose', decisionId: 'store', cardIds: [card.id] },
   kit_carlson: { type: 'choose', decisionId: 'kit', cardIds: ['own-1', 'own-2'] },
   lucky_duke: { type: 'choose', decisionId: 'check', cardIds: [card.id] },
+  dynamite_check: { type: 'check_dynamite', decisionId: 'dynamite' },
   draw_choice: { type: 'draw', source: 'opponent', targetSeatId: 'other' },
   target_card: { type: 'play', cardId: 'own-panic', targetSeatId: 'other', zone: 'hand' },
   rescue: { type: 'respond', decisionId: 'rescue', method: 'decline' },
@@ -21,7 +22,7 @@ export const decisionFixtures = {
 
 describe('public action contract fixtures', () => {
   it('represents all decision variants and round-trips concrete intents', () => {
-    expect(Object.keys(decisionFixtures)).toHaveLength(12);
+    expect(Object.keys(decisionFixtures)).toHaveLength(13);
     expect(JSON.parse(JSON.stringify(decisionFixtures))).toEqual(decisionFixtures);
     expect(decisionFixtures.target_card).not.toHaveProperty('targetCardId');
   });

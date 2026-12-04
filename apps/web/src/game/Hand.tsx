@@ -119,6 +119,7 @@ export function HandFan({
           <div
             key={card.id}
             className="hand-slot"
+            data-hand-card={card.id}
             style={{
               marginLeft: position.marginLeft,
               transform: `rotate(${position.rotate}deg) translateY(${position.drop}px)`,

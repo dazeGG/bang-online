@@ -133,7 +133,9 @@ describe.skipIf(!postgresAvailable)('real classic engine with PostgreSQL', () =>
     current.characterId = 'kit_carlson';
     current.maxHp = 4 + Number(current.role === 'sheriff');
     current.hp = current.maxHp;
-    // This targeted fixture only changes a character, not any card ownership zones.
+    // Resume an older persisted phase-one turn, before automatic ordinary draws.
+    state.turn.phase = 'draw';
+    state.pending = { kind: 'turn', id: state.pending!.id, ownerSeatId: current.seatId };
     classic.decodeMatch(state);
     await f.database.pool.query('UPDATE matches SET state = $2::jsonb WHERE id = $1', [
       state.matchId,
@@ -682,6 +684,64 @@ describe.skipIf(!postgresAvailable)('real classic engine with PostgreSQL', () =>
     expect(after.discard.slice(-2).map((card) => card.id)).toEqual(payment);
   });
 
+  it.each(['sync', 'abort'] as const)(
+    'settles a saved sheriff discard on first %s',
+    async (entry) => {
+      const f = await readyRoom(4);
+      const state = classic.decodeMatch(
+        (
+          await f.database.pool.query('SELECT state FROM matches WHERE id = $1', [
+            f.started.matchId,
+          ])
+        ).rows[0].state,
+      );
+      const sheriff = state.players.find((actor) => actor.role === 'sheriff')!;
+      const killer = state.players.find((actor) => actor.role === 'outlaw')!;
+      sheriff.alive = false;
+      sheriff.hp = 0;
+      state.turn.seatId = killer.seatId;
+      state.turn.phase = 'play';
+      state.pending = {
+        kind: 'elimination_discard',
+        id: 'legacy-order',
+        ownerSeatId: sheriff.seatId,
+        count: sheriff.hand.length,
+        includeEquipment: true,
+      };
+      state.tasks = [
+        { type: 'resume_play' },
+        { type: 'kill_consequences', seatId: sheriff.seatId, sourceSeatId: killer.seatId },
+      ];
+      classic.decodeMatch(state);
+      await f.database.pool.query('UPDATE matches SET state = $2::jsonb WHERE id = $1', [
+        state.matchId,
+        JSON.stringify(state),
+      ]);
+      if (entry === 'abort') {
+        expect(
+          await f.store.abort(f.sessions[0]!, {
+            matchId: state.matchId,
+            expectedRevision: 1,
+            commandId: 'legacy-abort',
+          }),
+        ).toMatchObject({ ok: false, error: 'match_ended' });
+      }
+      for (const session of f.sessions) {
+        expect(await f.store.sync(session)).toMatchObject({
+          ok: true,
+          game: {
+            status: 'finished',
+            revision: 2,
+            pending: null,
+            outcome: { winner: 'outlaws' },
+            players: state.players.map(({ role }) => ({ role })),
+          },
+        });
+      }
+      expect((await f.lobby.getLobby(f.sessions[0]!.roomId))!.status).toBe('finished');
+    },
+  );
+
   it.each(['sheriff_deputies', 'outlaws', 'renegade'] as const)(
     'durably accepts the actual engine transition to %s victory',
     async (winner) => {
@@ -740,18 +800,21 @@ describe.skipIf(!postgresAvailable)('real classic engine with PostgreSQL', () =>
         intent: { type: 'respond', decisionId: response.game.pending!.id, method: 'decline' },
       };
       let accepted = await f.store.command(f.sessions[targetIndex]!, envelope);
-      expect(accepted).toMatchObject({ ok: true, status: 'active', revision: 3 });
-      const rescue = await f.store.sync(f.sessions[targetIndex]!);
-      if (!rescue.ok) throw new Error('Missing lethal decision.');
-      expect(rescue.game.pending?.kind).toBe('rescue');
-      envelope = {
-        ...envelope,
-        commandId: 'no-rescue',
-        expectedRevision: 3,
-        intent: { type: 'respond', decisionId: rescue.game.pending!.id, method: 'decline' },
-      };
-      accepted = await f.store.command(f.sessions[targetIndex]!, envelope);
-      expect(accepted).toMatchObject({ ok: true, status: 'finished', revision: 4 });
+      if (target.role !== 'sheriff') {
+        expect(accepted).toMatchObject({ ok: true, status: 'active', revision: 3 });
+        const rescue = await f.store.sync(f.sessions[targetIndex]!);
+        if (!rescue.ok) throw new Error('Missing lethal decision.');
+        expect(rescue.game.pending?.kind).toBe('rescue');
+        envelope = {
+          ...envelope,
+          commandId: 'no-rescue',
+          expectedRevision: 3,
+          intent: { type: 'respond', decisionId: rescue.game.pending!.id, method: 'decline' },
+        };
+        accepted = await f.store.command(f.sessions[targetIndex]!, envelope);
+      }
+      const finalRevision = target.role === 'sheriff' ? 3 : 4;
+      expect(accepted).toMatchObject({ ok: true, status: 'finished', revision: finalRevision });
       const restarted = createPostgresGameStore(schema.open().pool, classic);
       expect(await restarted.command(f.sessions[targetIndex]!, envelope)).toEqual(accepted);
       expect(await restarted.sync(f.sessions[0]!)).toMatchObject({
@@ -761,7 +824,7 @@ describe.skipIf(!postgresAvailable)('real classic engine with PostgreSQL', () =>
       expect(
         await restarted.abort(f.sessions[0]!, {
           commandId: 'too-late',
-          expectedRevision: 4,
+          expectedRevision: finalRevision,
           matchId: state.matchId,
         }),
       ).toEqual({ ok: false, error: 'match_ended' });

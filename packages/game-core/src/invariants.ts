@@ -181,6 +181,18 @@ function validateContinuations(state: MatchState): void {
     return playTasks;
   }
   switch (pending.kind) {
+    case 'dynamite_check':
+      requireNoMass();
+      if (
+        !actor(pending.ownerSeatId).alive ||
+        !actor(pending.ownerSeatId).equipment.some((card) => card.kind === 'dynamite')
+      )
+        fail();
+      requireTasks([
+        { type: 'draw_phase', seatId: pending.ownerSeatId },
+        { type: 'jail_check', seatId: pending.ownerSeatId },
+      ]);
+      break;
     case 'turn':
     case 'draw_choice':
       requireNoMass();
@@ -314,18 +326,22 @@ export function decodeMatch(raw: unknown): MatchState {
   integer(state.decisionSerial, 1);
   const status = oneOf(state.status, ['active', 'finished', 'aborted']);
   const players = array(state.players, 7).map((rawPlayer) =>
-    object(rawPlayer, [
-      'seatId',
-      'name',
-      'seatIndex',
-      'role',
-      'characterId',
-      'hp',
-      'maxHp',
-      'alive',
-      'hand',
-      'equipment',
-    ]),
+    object(
+      rawPlayer,
+      [
+        'seatId',
+        'name',
+        'seatIndex',
+        'role',
+        'characterId',
+        'hp',
+        'maxHp',
+        'alive',
+        'hand',
+        'equipment',
+      ],
+      ['lastPanic'],
+    ),
   );
   if (!isClassicPlayerCount(players.length)) fail();
   const seats = players.map((actor) => text(actor.seatId));
@@ -364,6 +380,11 @@ export function decodeMatch(raw: unknown): MatchState {
     integer(actor.hp, -2, actor.maxHp as number);
     if (actor.alive === false && actor.hp !== 0) fail();
     cards(actor.hand);
+    if (actor.lastPanic !== undefined) {
+      const transfer = object(actor.lastPanic, ['revision', 'card']);
+      integer(transfer.revision, 1, Number(state.revision));
+      cardFace(transfer.card, false);
+    }
     const equipment = cards(actor.equipment).map((entry) => entry as Obj);
     const equipmentKinds = equipment.map((entry) => entry.kind);
     unique(equipmentKinds);
@@ -450,6 +471,10 @@ export function decodeMatch(raw: unknown): MatchState {
   if (state.pending !== null) {
     const base = state.pending as Obj;
     switch (base?.kind) {
+      case 'dynamite_check':
+        pending = publicDecision(base, []);
+        if (pending.ownerSeatId !== turn.seatId || turn.phase !== 'checks') fail();
+        break;
       case 'turn':
       case 'draw_choice':
         pending = publicDecision(base, []);

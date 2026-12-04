@@ -5,6 +5,7 @@ import type { DecisionKind, GameActionOption, GameView } from '@bang/contracts';
 import { ActionChoices, DecisionPanel } from '../src/game/DecisionPanel.js';
 import { CardActionDetails, GameTable } from '../src/game/GameTable.js';
 import { cards, characters, resolutionText } from '../src/game/copy.js';
+import { tableFeedback } from '../src/game/table-feedback.js';
 
 const card = { id: 'mine', kind: 'missed', rank: '8', suit: 'hearts' } as const;
 function fixture(kind: DecisionKind = 'defend'): GameView {
@@ -69,6 +70,52 @@ function fixture(kind: DecisionKind = 'defend'): GameView {
     deliverySequence: 1,
   };
 }
+
+describe('table feedback', () => {
+  it('only signals a new consecutive revision for the same match and seat', () => {
+    const game = fixture();
+    for (const change of [
+      { deliverySequence: 20 },
+      { revision: game.revision + 2 },
+      { revision: game.revision + 1, matchId: 'new' },
+      { revision: game.revision + 1, ownSeatId: 'other' },
+    ])
+      expect(tableFeedback(game, { ...game, ...change })).toBeNull();
+  });
+
+  it('animates a new card even when the hand size stays the same', () => {
+    const game = fixture();
+    const received = { ...card, id: 'received' };
+    const feedback = tableFeedback(game, {
+      ...game,
+      revision: game.revision + 1,
+      ownHand: [received],
+    });
+    expect(feedback).toMatchObject({ sound: 'card', newCards: [received] });
+  });
+
+  it('signals damage on the victim and ignores damage from a previous revision', () => {
+    const game = fixture();
+    const shot = {
+      revision: 5,
+      ordinal: 0,
+      actorSeatId: 'other',
+      kind: 'played',
+      card: { ...card, kind: 'bang' },
+    } as const;
+    const damage = {
+      revision: 5,
+      ordinal: 1,
+      actorSeatId: 'me',
+      targetSeatId: 'other',
+      kind: 'damage',
+    } as const;
+    const next = { ...game, revision: 5, publicResolutions: [shot, damage] };
+    expect(tableFeedback(game, next)).toMatchObject({ sound: 'damage', damage: ['me'] });
+    expect(tableFeedback(game, { ...next, publicResolutions: [shot] })?.sound).toBe('shot');
+    expect(tableFeedback(next, { ...next, revision: 6 })?.sound).toBeNull();
+  });
+});
 
 describe('complete decision interface', () => {
   it("exposes a matching defense card action from hand details without another card's actions", () => {
@@ -170,6 +217,26 @@ describe('private table and lifecycle', () => {
     expect(luckyHtml).toContain('Карты проверки');
     expect(luckyHtml).not.toContain('Открытые карты магазина');
     expect(render(store)).toContain('Открытые карты магазина');
+  });
+  it('shows the exact card acquired through Panic to the actor', () => {
+    const game = fixture();
+    const transfer = {
+      revision: game.revision,
+      card: { kind: 'beer', rank: '6', suit: 'hearts' },
+    } as const;
+    game.ownLastPanic = transfer;
+    const play = {
+      revision: game.revision,
+      ordinal: 0,
+      kind: 'played',
+      actorSeatId: game.ownSeatId,
+      card: { ...card, kind: 'panic' },
+    } as const;
+    expect(render(game)).toContain('Вы забрали «Пиво · 6♥»');
+    expect(resolutionText(play, game)).toContain('получена карта «Пиво · 6♥»');
+    delete game.ownLastPanic;
+    expect(render(game)).not.toContain('Вы забрали');
+    expect(resolutionText(play, game)).not.toContain('Пиво');
   });
   it('distinguishes Lucky Duke revealed check from the last chosen result', () => {
     const game = fixture();

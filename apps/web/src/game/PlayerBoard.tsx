@@ -112,6 +112,7 @@ export function PlayerBoard({
     <li
       className={`tseat${ribbon ? ` tseat--${ribbon.tone}` : ''}${!player.alive ? ' tseat--out' : ''}`}
       style={style}
+      data-seat={player.seatId}
     >
       <div className="tseat-card">
         <Ribbon ribbon={ribbon} className="tseat-ribbon" />

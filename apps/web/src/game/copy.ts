@@ -34,7 +34,7 @@ export const cards: Record<CardKind, { name: string; text: string }> = {
   },
   panic: {
     name: 'Паника!',
-    text: 'Заберите карту из руки вслепую или открытую карту со стола у игрока на расстоянии 1. Дальность оружия не учитывается.',
+    text: 'Заберите карту из руки вслепую или открытую карту со стола у другого игрока на расстоянии 1. Дальность оружия не учитывается.',
   },
   cat_balou: {
     name: 'Красотка Кэт',
@@ -79,7 +79,7 @@ export const cardFaces: Record<CardKind, { tag: string; short: string }> = {
   duel: { tag: 'Атака', short: 'Сбрасывайте «Бэнг!» по очереди' },
   gatling: { tag: 'Атака на всех', short: 'Всем: «Мимо!» или −1 жизнь' },
   indians: { tag: 'Атака на всех', short: 'Всем: «Бэнг!» или −1 жизнь' },
-  panic: { tag: 'Кража', short: 'Заберите карту у игрока на расстоянии 1' },
+  panic: { tag: 'Кража', short: 'Заберите карту у другого игрока на расстоянии 1' },
   cat_balou: { tag: 'Сброс', short: 'Сбросьте карту любого игрока' },
   barrel: { tag: 'Снаряжение', short: 'Черва при проверке — выстрел мимо' },
   dynamite: { tag: 'Снаряжение', short: 'Пики 2–9: −3 жизни' },
@@ -206,7 +206,16 @@ export function resolutionParts(entry: PublicResolution, game: GameView): Resolu
         actor,
         verb: 'сыграл',
         card,
-        tail: entry.targetSeatId ? `→ ${name(entry.targetSeatId)}` : '',
+        tail: [
+          entry.targetSeatId ? `→ ${name(entry.targetSeatId)}` : '',
+          entry.card?.kind === 'panic' &&
+          entry.actorSeatId === game.ownSeatId &&
+          game.ownLastPanic?.revision === entry.revision
+            ? `· получена карта «${cardLabel(game.ownLastPanic.card)}»`
+            : '',
+        ]
+          .filter(Boolean)
+          .join(' '),
         tone: 'play',
       };
     case 'check': {
