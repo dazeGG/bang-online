@@ -1,6 +1,6 @@
 # Production deployment
 
-The established deployment is <https://bang.dazinho.ru> on the shared VoiceRoom host (`daze@193.233.91.146`). The current build is source `1d2aac8` (saloon redesign and eliminated-discard timeout), image `bang:20261122205740-1d2aac8`, database migrations 1–3 (no new migration since `276ebba`). Subsequent receipt-only documentation commits do not change the deployed application source. See [SETUP_STATUS.md](SETUP_STATUS.md) for exact verified build receipts.
+The established deployment is <https://bang.dazinho.ru> on the shared VoiceRoom host (`daze@193.233.91.146`). The current build is source `239d997` (sheriff victory, Panic, turn opening and table effects), image `bang:20261204115221-239d997`, database migrations 1–3. See [SETUP_STATUS.md](SETUP_STATUS.md) for deployment verification.
 
 ## Layout and limits
 
@@ -24,10 +24,10 @@ The complete-game update applied migration 3 (`durable_classic_matches`), wideni
 
 **After migration 3, an old image that only knows migrations 1/2 cannot be used for rollback:** the server rejects unknown schema versions at startup. Retaining an old image is therefore insufficient. Recovery requires an image that understands migration 3 and the persisted match schema/ruleset/catalog, with compatible code fixes if necessary. Never downgrade the schema, remove participant references or restore a clean volume to bypass this check. The retained `bang:recovery-schema3-276ebba` build was tested against local schema 3 and shipped before rollout. After migration, an isolated temporary Compose container using that tag started healthy against the production schema and returned HTTP 200 with `database: connected`; the temporary container was then stopped and removed. Its filesystem layers match the deployed build. Automated backups/restore drills remain separate unfinished operational work.
 
-To select this verified compatible application build while preserving the existing database:
+The historical schema-3 recovery tag predates the saved Dynamite decision and private Panic result introduced in `239d997`. For recovery of matches written by this release, select an image that reads those fields. To restore the verified release image while preserving the existing database:
 
 ```bash
-ssh daze@193.233.91.146 'cd ~/bang && BANG_IMAGE=bang:recovery-schema3-276ebba docker compose up -d --no-deps --wait bang-app'
+ssh daze@193.233.91.146 'cd ~/bang && BANG_IMAGE=bang:20261204115221-239d997 docker compose up -d --no-deps --wait bang-app'
 ```
 
 Verify `/api/ready` afterwards. This is a manual application recovery procedure, not an automated rollback or a database restore. Review the retained compatible tag before each future update.

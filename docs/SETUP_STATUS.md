@@ -1,5 +1,11 @@
 # Verification status
 
+## Gameplay fixes and table effects — 2026-12-04, deployed
+
+Source `239d997` runs on <https://bang.dazinho.ru> as `bang:20261204115221-239d997`. The update replaced the app container and reused the running PostgreSQL container. Both reported healthy. Public `/api/ready` returned HTTP 200 with `database: connected`. The public bundle `/assets/index-DIsAvDlb.js` matched the local production build by SHA-256. The local check passed all 391 tests with PostgreSQL, and [GitHub CI](https://github.com/dazeGG/bang-online/actions/runs/47329059678) passed for the deployed commit.
+
+Four fresh synthetic seats played a public Socket.IO match to normal victory at revision 38. The smoke covered 37 accepted commands and 12 attack response decisions. Reconnecting during a response preserved the pending decision, hand and revision. All four seats reattached after victory and saw every role, zero actions and no pending decision. Local headless Chrome covered card motion, reduced motion and sound switching. Physical devices were not tested.
+
 ## Saloon redesign and eliminated-discard timeout — 2026-11-22, deployed
 
 Source `1d2aac8` (fast-forwarded to `main` and pushed) runs on <https://bang.dazinho.ru> as image `bang:20261122205740-1d2aac8`, bundle `/assets/index-BoCLulc_.js`. No migration was added; the database container and volume were reused. Before deployment `npm run check` passed with **378 tests in 19 files on actual PostgreSQL, no skips**, plus lint, types, builds and formatting. A local live pass played two complete four-player matches in one browser seat against three protocol peers on the redesigned table (details in [design-qa.md](../design-qa.md)). After rollout, `/api/ready` returned `ready`/`connected` and the public home page loaded its fonts and artwork without errors. No public match was played after this deployment. GitHub CI [45069877182](https://github.com/dazeGG/bang-online/actions/runs/45069877182) passed for `5c3f5c4`, which adds only this receipt on top of the deployed source. Physical devices were not tested.
